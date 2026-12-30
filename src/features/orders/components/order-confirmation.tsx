@@ -5,24 +5,20 @@ import Link from "next/link";
 import { useEffect, useSyncExternalStore } from "react";
 import { buttonStyles } from "@/components/ui/button";
 import { formatPrice } from "@/lib/utils/format";
-import { readLastOrder, saveLastOrder, type LastOrder } from "../last-order";
-
-const noopSubscribe = () => () => {};
-let snapshot: LastOrder | null | undefined;
-function getSnapshot() {
-  if (snapshot === undefined) snapshot = readLastOrder();
-  return snapshot;
-}
+import { readLastOrder, saveLastOrder, subscribeLastOrder } from "../last-order";
 
 export function OrderConfirmation() {
-  const lastOrder = useSyncExternalStore(noopSubscribe, getSnapshot, () => undefined);
+  const lastOrder = useSyncExternalStore(subscribeLastOrder, readLastOrder, () => undefined);
 
   // Ouverture automatique de WhatsApp, une seule fois (pas de boucle au retour arrière).
   useEffect(() => {
     if (!lastOrder?.whatsappUrl || lastOrder.redirected) return;
     const url = lastOrder.whatsappUrl;
-    saveLastOrder({ ...lastOrder, redirected: true });
-    const timer = window.setTimeout(() => window.location.assign(url), 1200);
+    const timer = window.setTimeout(() => {
+      if (readLastOrder() !== lastOrder) return;
+      saveLastOrder({ ...lastOrder, redirected: true });
+      window.location.assign(url);
+    }, 1200);
     return () => window.clearTimeout(timer);
   }, [lastOrder]);
 
@@ -63,7 +59,11 @@ export function OrderConfirmation() {
             : "Nous vous contacterons au numéro indiqué pour confirmer la livraison et le mode de paiement. Votre commande n'est pas encore payée."}
         </p>
         {whatsappUrl && (
-          <a href={whatsappUrl} className={buttonStyles("primary", "lg", "mt-8")}>
+          <a
+            href={whatsappUrl}
+            onClick={() => saveLastOrder({ ...lastOrder, redirected: true })}
+            className={buttonStyles("primary", "lg", "mt-8")}
+          >
             <MessageCircle className="size-5" aria-hidden="true" />
             Envoyer sur WhatsApp
           </a>
