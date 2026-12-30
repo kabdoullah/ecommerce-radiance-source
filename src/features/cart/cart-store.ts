@@ -1,8 +1,10 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
+import { getCartProducts } from "@/features/orders/actions";
 import {
-  addToCart,
+  MAX_CART_LINES,
+  MAX_QUANTITY,
   parseStoredCart,
   removeFromCart,
   setLineQuantity,
@@ -69,12 +71,33 @@ export function useCartReady(): boolean {
   );
 }
 
+/** Vérifie le stock réel, puis relit le panier qui a pu changer pendant la requête. */
+async function putProduct(productId: string, quantity: number, mode: "add" | "order") {
+  const result = await getCartProducts([productId]).catch(() => null);
+  if (!result?.ok) return "Impossible de vérifier le stock. Veuillez réessayer.";
+  const product = result.products[0];
+  if (!product) return "Ce produit n'est plus disponible.";
+  if (product.stockQuantity === 0) return "Ce produit est en rupture de stock.";
+
+  const lines = read();
+  const existing = lines.find((line) => line.productId === productId);
+  if (!existing && lines.length >= MAX_CART_LINES) return "Votre panier est plein.";
+  const total = mode === "add" ? (existing?.quantity ?? 0) + quantity : quantity;
+  if (product.stockQuantity !== null && total > product.stockQuantity) {
+    return `Stock insuffisant. Il en reste ${product.stockQuantity}.`;
+  }
+  if (total > MAX_QUANTITY) return `Maximum ${MAX_QUANTITY} par produit.`;
+
+  write(setOrAddLine(lines, productId, total));
+  return null;
+}
+
 export const cartActions = {
   add(productId: string, quantity: number) {
-    write(addToCart(read(), productId, quantity));
+    return putProduct(productId, quantity, "add");
   },
   order(productId: string, quantity: number) {
-    write(setOrAddLine(read(), productId, quantity));
+    return putProduct(productId, quantity, "order");
   },
   setQuantity(productId: string, quantity: number) {
     write(setLineQuantity(read(), productId, quantity));

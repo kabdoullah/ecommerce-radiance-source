@@ -4,20 +4,33 @@ import type { PlaceOrderResult } from "./actions";
 export type LastOrder = Extract<PlaceOrderResult, { ok: true }> & { redirected: boolean };
 
 const KEY = "se-last-order";
+let snapshot: LastOrder | null | undefined;
+const listeners = new Set<() => void>();
+
+export function subscribeLastOrder(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
 
 export function saveLastOrder(value: LastOrder) {
+  snapshot = value;
   try {
     window.sessionStorage.setItem(KEY, JSON.stringify(value));
   } catch {
-    // Stockage indisponible : la page de confirmation affichera un message générique.
+    // En navigation privée, la commande reste disponible en mémoire.
   }
+  for (const listener of listeners) listener();
 }
 
 export function readLastOrder(): LastOrder | null {
+  if (snapshot !== undefined) return snapshot;
   try {
     const raw = window.sessionStorage.getItem(KEY);
-    return raw ? (JSON.parse(raw) as LastOrder) : null;
+    snapshot = raw ? (JSON.parse(raw) as LastOrder) : null;
   } catch {
-    return null;
+    snapshot = null;
   }
+  return snapshot;
 }

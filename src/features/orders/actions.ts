@@ -1,6 +1,6 @@
 "use server";
 
-import { revalidateTag } from "next/cache";
+import { updateTag } from "next/cache";
 import { z } from "zod";
 import { CACHE_TAGS } from "@/lib/cache-tags";
 import type { ProductCardData } from "@/features/products/queries";
@@ -95,8 +95,8 @@ export async function placeOrder(input: CheckoutInput, honeypot: string): Promis
     return { ok: false, message: describeOrderError(error) };
   }
 
-  // Le stock a pu changer : le catalogue public se met à jour en arrière-plan.
-  revalidateTag(CACHE_TAGS.catalog, "max");
+  // La prochaine visite de la fiche doit déjà refléter le stock réservé.
+  updateTag(CACHE_TAGS.catalog);
 
   const saved = createOrderResponse.parse(result);
   const order = {
